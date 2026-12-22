@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RailPulse AI — Smart Railway Schedule & Resilience Engine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-base: #070d19;
+      --bg-card: #0f172a;
+      --border-subtle: #1e293b;
+    }
+    body {
+      background: radial-gradient(circle at top right, #0f1e36 0%, #070d19 55%);
+      color: #e2e8f0;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .card {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(51, 65, 85, 0.65);
+      border-radius: 0.9rem;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+    }
+    .pill {
+      font-size: 0.72rem;
+      padding: 0.18rem 0.6rem;
+      border-radius: 9999px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+    svg text { user-select: none; }
+    .tooltip {
+      position: fixed;
+      pointer-events: none;
+      background: rgba(9, 14, 28, 0.97);
+      border: 1px solid #38bdf8;
+      border-radius: 0.6rem;
+      padding: 0.6rem 0.85rem;
+      font-size: 0.78rem;
+      z-index: 60;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.55);
+      display: none;
+      max-width: 270px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 1.5rem;
+      right: 1.5rem;
+      z-index: 70;
+      transition: all 0.25s ease;
+    }
+  </style>
+</head>
+<body class="min-h-screen p-4 md:p-6">
+  <div id="tooltip" class="tooltip"></div>
+  <div id="toast-container" class="toast space-y-2"></div>
+
+  <!-- Top Navigation & View Switcher -->
+  <header class="max-w-7xl mx-auto mb-5 space-y-4">
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="relative flex h-3 w-3">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-400"></span>
+          </span>
+          <h1 class="text-xl md:text-2xl font-bold tracking-tight text-white">
+            RailPulse AI <span class="text-sky-400 font-medium text-base md:text-lg">| Smart Railway Resilience</span>
+          </h1>
+        </div>
+        <p class="text-xs md:text-sm text-slate-400 mt-1">
+          Live Disruption Control &amp; Passenger Intelligence • Mumbai CSMT ↔ Pune Jn ↔ Daund Jn
+        </p>
+      </div>
+
+      <!-- View Mode Tabs + Reset -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex rounded-xl bg-slate-900/90 p-1 border border-slate-700/80">
+          <button onclick="setViewMode('all')" id="tab-all" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-sky-600 text-white">
+            Full Control Room
+          </button>
+          <button onclick="setViewMode('ops')" id="tab-ops" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-300 hover:text-white">
+            Dispatcher Ops
+          </button>
+          <button onclick="setViewMode('passenger')" id="tab-passenger" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-300 hover:text-white">
+            Passenger View
+          </button>
+        </div>
+        <button onclick="resetChaos()" class="px-3.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/80 text-xs font-semibold text-slate-200 transition flex items-center gap-1.5">
+          <span>↺</span> Reset Baseline
+        </button>
+      </div>
+    </div>
+
+    <!-- Guided Workflow Stepper + Quick Scenarios -->
+    <div class="card p-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span id="step-1" class="pill bg-sky-500/20 text-sky-300 border border-sky-500/40">1. Trigger Disruption</span>
+        <span class="text-slate-600">→</span>
+        <span id="step-2" class="pill bg-slate-800 text-slate-400 border border-slate-700">2. Apply Recovery Plan</span>
+        <span class="text-slate-600">→</span>
+        <span id="step-3" class="pill bg-slate-800 text-slate-400 border border-slate-700">3. Check Passenger Impact</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs text-slate-400 font-medium">Quick Demos:</span>
+        <div id="scenario-buttons" class="flex flex-wrap gap-1.5"></div>
+      </div>
+    </div>
+
+    <!-- Live Corridor Health Strip -->
+    <div class="card px-4 py-3">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Live Corridor Topology &amp; Section Health</span>
+        <span id="corridor-status-badge" class="pill bg-emerald-500/20 text-emerald-300">All Sections Normal</span>
+      </div>
+      <div id="corridor-strip" class="flex items-center justify-between gap-1 overflow-x-auto py-1"></div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto space-y-5">
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div class="card p-4">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span class="uppercase tracking-wider">Avg Delay</span>
+          <span>⏱</span>
+        </div>
+        <div id="kpi-avg-delay" class="text-2xl font-bold text-white mt-1">0.0m</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">Across active trains</div>
+      </div>
+      <div class="card p-4">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span class="uppercase tracking-wider">On-Time %</span>
+          <span>✓</span>
+        </div>
+        <div id="kpi-ontime" class="text-2xl font-bold text-emerald-400 mt-1">100%</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">Within 5-min window</div>
+      </div>
+      <div class="card p-4">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span class="uppercase tracking-wider">Missed Conn</span>
+          <span>⇄</span>
+        </div>
+        <div id="kpi-missed" class="text-2xl font-bold text-amber-400 mt-1">0</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">Junction transfer risk</div>
+      </div>
+      <div class="card p-4">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span class="uppercase tracking-wider">Conflicts</span>
+          <span>⚠</span>
+        </div>
+        <div id="kpi-conflicts" class="text-2xl font-bold text-rose-400 mt-1">0 / 0</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">Platform / Track overlaps</div>
+      </div>
+      <div class="card p-4 col-span-2 md:col-span-1">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span class="uppercase tracking-wider">Affected Pax</span>
+          <span>👥</span>
+        </div>
+        <div id="kpi-pax" class="text-2xl font-bold text-sky-400 mt-1">0</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">Delayed &gt;5 min</div>
+      </div>
+    </section>
+
+    <!-- OPS SECTION: Time-Space Chart + Chaos Simulator + Recovery Plans -->
+    <div id="ops-section" class="space-y-5">
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Interactive Time-Space / Gantt Chart -->
+        <div class="card p-4 lg:col-span-8 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-sm font-semibold text-white">Interactive Time-Space Trajectory Chart</h2>
+              <p class="text-xs text-slate-400">Click any train dot to inspect in Passenger View • Toggle categories below</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <label class="flex items-center gap-1.5 cursor-pointer text-slate-300 bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-700">
+                <input id="toggle-baseline" type="checkbox" checked onchange="renderChart()" class="accent-sky-400" />
+                Baseline
+              </label>
+              <button onclick="toggleCat('Express')" id="cat-Express" class="px-2 py-1 rounded-lg border border-sky-500/50 bg-sky-500/15 text-sky-300 font-medium">● Express</button>
+              <button onclick="toggleCat('Mail')" id="cat-Mail" class="px-2 py-1 rounded-lg border border-amber-500/50 bg-amber-500/15 text-amber-300 font-medium">● Mail</button>
+              <button onclick="toggleCat('Passenger')" id="cat-Passenger" class="px-2 py-1 rounded-lg border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 font-medium">● Pass</button>
+              <button onclick="toggleCat('Freight')" id="cat-Freight" class="px-2 py-1 rounded-lg border border-rose-500/50 bg-rose-500/15 text-rose-300 font-medium">● Freight</button>
+            </div>
+          </div>
+          <div class="w-full overflow-x-auto">
+            <svg id="timespace-svg" viewBox="0 0 840 370" class="w-full h-auto min-w-[640px] bg-slate-950/75 rounded-xl border border-slate-800"></svg>
+          </div>
+        </div>
+
+        <!-- Chaos Simulator & Active Conflicts -->
+        <div class="card p-4 lg:col-span-4 flex flex-col justify-between space-y-4">
+          <div>
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold text-white">⚡ Live Chaos Simulator</h2>
+              <span class="text-[11px] text-rose-300 bg-rose-500/15 px-2 py-0.5 rounded-full border border-rose-500/30">Fault Injection</span>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5 mb-3">Simulate real-world Indian Railways disruptions.</p>
+
+            <div class="space-y-2.5 text-xs">
+              <div>
+                <label class="block text-slate-400 mb-1">Disruption Type</label>
+                <select id="chaos-type" onchange="updateChaosTargetOptions()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200 focus:outline-none focus:border-sky-500">
+                  <option value="signal_fault">Signal Fault (Interlocking Failure)</option>
+                  <option value="heavy_rain">Monsoon Heavy Rain (Speed Restriction)</option>
+                  <option value="loco_breakdown">Locomotive Breakdown</option>
+                  <option value="festival_surge">Festival Crowd Surge (+35% Pax)</option>
+                  <option value="track_maintenance">Unplanned Track Maintenance</option>
+                </select>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <div id="wrap-section">
+                  <label class="block text-slate-400 mb-1">Target Section</label>
+                  <select id="chaos-section" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-slate-200">
+                    <option value="KJT-LNL">KJT-LNL (Bhor Ghat)</option>
+                    <option value="LNL-PUNE">LNL-PUNE</option>
+                    <option value="CSMT-KYN">CSMT-KYN</option>
+                    <option value="KYN-KJT">KYN-KJT</option>
+                    <option value="PUNE-DD">PUNE-DD (Single)</option>
+                  </select>
+                </div>
+                <div id="wrap-station" class="hidden">
+                  <label class="block text-slate-400 mb-1">Target Station</label>
+                  <select id="chaos-station" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-slate-200">
+                    <option value="PUNE">PUNE (Pune Jn)</option>
+                    <option value="KYN">KYN (Kalyan Jn)</option>
+                    <option value="CSMT">CSMT</option>
+                    <option value="DD">DD (Daund Jn)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-slate-400 mb-1">Severity: <span id="sev-val" class="text-sky-400 font-semibold">45m</span></label>
+                  <input id="chaos-severity" type="range" min="15" max="90" step="5" value="45" oninput="document.getElementById('sev-val').textContent=this.value+'m'" class="w-full accent-rose-500 mt-2 cursor-pointer" />
+                </div>
+              </div>
+
+              <div id="wrap-train" class="hidden">
+                <label class="block text-slate-400 mb-1">Affected Train</label>
+                <select id="chaos-train" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200">
+                  <option value="59001">59001 CONCOR Freight</option>
+                  <option value="11007">11007 Deccan Express</option>
+                  <option value="11029">11029 Koyna Mail</option>
+                </select>
+              </div>
+
+              <button onclick="triggerChaos()" class="w-full py-2.5 rounded-lg bg-gradient-to-r from-rose-600 to-orange-600 hover:from-rose-500 hover:to-orange-500 text-white font-semibold transition shadow-lg shadow-rose-950/50">
+                ⚡ Inject Disruption
+              </button>
+            </div>
+          </div>
+
+          <!-- Active Disruptions & Conflicts List -->
+          <div class="border-t border-slate-800 pt-3">
+            <div class="flex items-center justify-between text-xs font-semibold text-slate-300 mb-2">
+              <span>Live Disruptions &amp; Conflicts</span>
+              <span id="conflict-count-badge" class="text-[11px] text-slate-400">0 issues</span>
+            </div>
+            <div id="disruption-list" class="space-y-1.5 max-h-36 overflow-y-auto text-xs pr-1"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Recovery Options (Actionable Plans) -->
+      <section class="card p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Actionable Recovery Options &amp; Trade-Offs</h2>
+            <p class="text-xs text-slate-400">Deterministic solver (Express &gt; Mail &gt; Passenger &gt; Freight) with connection protection.</p>
+          </div>
+          <span id="applied-badge" class="pill bg-slate-800 text-slate-300">Baseline Active</span>
+        </div>
+        <div id="recovery-options" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+      </section>
+    </div>
+
+    <!-- PASSENGER SECTION -->
+    <div id="passenger-section" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Why did my train change? + Smart Platform Predictor -->
+      <div class="card p-4 lg:col-span-7 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Passenger Hub: Smart Platform &amp; Coach Predictor</h2>
+            <p class="text-xs text-slate-400">Real-time confidence score from incoming rake + delay + station congestion</p>
+          </div>
+          <select id="passenger-train-select" onchange="renderPassengerPanel()" class="bg-slate-900 border border-slate-600 rounded-lg px-3 py-1.5 text-xs font-medium text-white focus:outline-none focus:border-sky-400"></select>
+        </div>
+
+        <!-- Natural-Language Explainer -->
+        <div id="nl-explainer" class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-4 space-y-2.5"></div>
+
+        <!-- Visual Rake / Coach Composition -->
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+          <div class="flex items-center justify-between text-[11px] text-slate-400 mb-2">
+            <span class="font-semibold text-slate-300">Live Rake &amp; Coach Position Guide</span>
+            <span id="coach-count-label">17 Coaches</span>
+          </div>
+          <div id="coach-diagram" class="flex items-center gap-1 overflow-x-auto pb-1"></div>
+        </div>
+
+        <!-- Platform Confidence Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="py-2 pr-2">Station</th>
+                <th class="py-2 pr-2">Arr / Dep</th>
+                <th class="py-2 pr-2">Platform</th>
+                <th class="py-2 pr-2">Confidence</th>
+                <th class="py-2">Boarding Guidance</th>
+              </tr>
+            </thead>
+            <tbody id="platform-table-body" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Connection Risk Alerts -->
+      <div class="card p-4 lg:col-span-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Connection Risk Alerts</h2>
+            <p class="text-xs text-slate-400">Auto-flags tight junction transfers &amp; next viable trains.</p>
+          </div>
+          <span class="text-xs text-slate-400">Pune Jn Hub</span>
+        </div>
+        <div id="connection-alerts" class="space-y-2.5"></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    let appState = null;
+    let viewMode = "all";
+    let hoveredTrainId = null;
+    const visibleCategories = { Express: true, Mail: true, Passenger: true, Freight: true };
+
+    const CATEGORY_COLORS = {
+      Express: "#38bdf8",
+      Mail: "#fbbf24",
+      Passenger: "#34d399",
+      Freight: "#fb7185"
+    };
+
+    function fmtTime(minsFrom6am) {
+      const total = 360 + minsFrom6am;
+      const h = Math.floor(total / 60) % 24;
+      const m = total % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    function showToast(msg, tone = "info") {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      const colors = tone === "success"
+        ? "bg-emerald-950/95 border-emerald-500 text-emerald-200"
+        : tone === "warn"
+          ? "bg-rose-950/95 border-rose-500 text-rose-200"
+          : "bg-slate-900/95 border-sky-500 text-sky-200";
+      el.className = `px-4 py-2.5 rounded-xl border text-xs font-semibold shadow-xl ${colors}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 250); }, 2800);
+    }
+
+    function setViewMode(mode) {
+      viewMode = mode;
+      ["all", "ops", "passenger"].forEach(m => {
+        const btn = document.getElementById(`tab-${m}`);
+        btn.className = m === mode
+          ? "px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-sky-600 text-white"
+          : "px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-300 hover:text-white";
+      });
+      document.getElementById("ops-section").classList.toggle("hidden", mode === "passenger");
+      document.getElementById("passenger-section").classList.toggle("hidden", mode === "ops");
+    }
+
+    function toggleCat(cat) {
+      visibleCategories[cat] = !visibleCategories[cat];
+      const btn = document.getElementById(`cat-${cat}`);
+      btn.style.opacity = visibleCategories[cat] ? "1" : "0.35";
+      renderChart();
+    }
+
+    async function fetchJSON(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { "Content-Type": "application/json" },
+        ...opts
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    }
+
+    async function init() {
+      const [state, scenarios] = await Promise.all([
+        fetchJSON("/api/state"),
+        fetchJSON("/api/scenarios")
+      ]);
+      renderScenarioButtons(scenarios);
+      updateState(state);
+    }
+
+    function renderScenarioButtons(scenarios) {
+      const container = document.getElementById("scenario-buttons");
+      container.innerHTML = scenarios.map(s => `
+        <button onclick="loadScenario('${s.id}', '${s.name.replace(/'/g, "\\'")}')" title="${s.summary}"
+          class="px-3 py-1.5 rounded-lg bg-sky-950/80 hover:bg-sky-900 border border-sky-700/60 text-xs font-medium text-sky-200 transition">
+          ${s.name}
+        </button>
+      `).join("");
+    }
+
+    async function loadScenario(id, name) {
+      const state = await fetchJSON(`/api/scenarios/${id}/load`, { method: "POST" });
+      updateState(state);
+      showToast(`Loaded scenario: ${name}`, "warn");
+    }
+
+    async function resetChaos() {
+      const state = await fetchJSON("/api/chaos/reset", { method: "POST" });
+      updateState(state);
+      showToast("Corridor reset to clean baseline timetable.", "info");
+    }
+
+    function updateChaosTargetOptions() {
+      const type = document.getElementById("chaos-type").value;
+      document.getElementById("wrap-section").classList.toggle("hidden", type === "festival_surge");
+      document.getElementById("wrap-station").classList.toggle("hidden", type !== "festival_surge");
+      document.getElementById("wrap-train").classList.toggle("hidden", type !== "loco_breakdown");
+    }
+
+    async function triggerChaos() {
+      const type = document.getElementById("chaos-type").value;
+      const severity_minutes = parseInt(document.getElementById("chaos-severity").value, 10);
+      const payload = { type, severity_minutes };
+      if (type === "festival_surge") {
+        payload.station_code = document.getElementById("chaos-station").value;
+      } else {
+        payload.section_id = document.getElementById("chaos-section").value;
+      }
+      if (type === "loco_breakdown") {
+        payload.train_id = document.getElementById("chaos-train").value;
+      }
+      const state = await fetchJSON("/api/chaos/trigger", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      updateState(state);
+      showToast(`Disruption injected (${type.replace("_", " ")})`, "warn");
+    }
+
+    async function applyPlan(optionId, title) {
+      const state = await fetchJSON("/api/reschedule/apply", {
+        method: "POST",
+        body: JSON.stringify({ option_id: optionId })
+      });
+      updateState(state);
+      showToast(`Applied recovery plan: ${title}`, "success");
+    }
+
+    function selectTrainForPassenger(trainId) {
+      const sel = document.getElementById("passenger-train-select");
+      if ([...sel.options].some(o => o.value === trainId)) {
+        sel.value = trainId;
+        renderPassengerPanel();
+        document.getElementById("passenger-section").scrollIntoView({ behavior: "smooth", block: "nearest" });
+        showToast(`Inspecting Train ${trainId} in Passenger Hub`, "info");
+      }
+    }
+
+    function updateState(state) {
+      appState = state;
+      updateStepper();
+      renderCorridorStrip();
+      renderKPIs();
+      renderDisruptionsAndConflicts();
+      renderRecoveryOptions();
+      renderChart();
+      populateTrainSelect();
+      renderPassengerPanel();
+      renderConnectionAlerts();
+    }
+
+    function updateStepper() {
+      const hasDis = appState.active_disruptions.length > 0;
+      const hasApplied = Boolean(appState.applied_option_id);
+      const s1 = document.getElementById("step-1");
+      const s2 = document.getElementById("step-2");
+      const s3 = document.getElementById("step-3");
+
+      s1.className = hasDis
+        ? "pill bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+        : "pill bg-sky-500/20 text-sky-300 border border-sky-500/40";
+      s2.className = hasApplied
+        ? "pill bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+        : hasDis
+          ? "pill bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse"
+          : "pill bg-slate-800 text-slate-400 border border-slate-700";
+      s3.className = hasApplied
+        ? "pill bg-sky-500/20 text-sky-300 border border-sky-500/40"
+        : "pill bg-slate-800 text-slate-400 border border-slate-700";
+    }
+
+    function renderCorridorStrip() {
+      const strip = document.getElementById("corridor-strip");
+      const badge = document.getElementById("corridor-status-badge");
+      const disSections = new Set(appState.active_disruptions.map(d => d.section_id).filter(Boolean));
+      const disStations = new Set(appState.active_disruptions.map(d => d.station_code).filter(Boolean));
+
+      if (appState.active_disruptions.length) {
+        badge.textContent = `${appState.active_disruptions.length} Active Disruption(s)`;
+        badge.className = "pill bg-rose-500/20 text-rose-300 border border-rose-500/40";
+      } else {
+        badge.textContent = "All Sections Normal";
+        badge.className = "pill bg-emerald-500/20 text-emerald-300";
+      }
+
+      const stations = appState.stations;
+      const sections = appState.sections;
+      let html = "";
+      stations.forEach((st, idx) => {
+        const stHot = disStations.has(st.code);
+        html += `
+          <div class="flex flex-col items-center min-w-[68px]">
+            <div class="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold border ${stHot ? "bg-amber-500/25 border-amber-400 text-amber-200 animate-pulse" : "bg-slate-900 border-sky-500/60 text-sky-200"}">
+              ${st.code}
+            </div>
+            <span class="text-[10px] text-slate-400 mt-1 whitespace-nowrap">${st.name.split(" ")[0]} (${st.platforms} PF)</span>
+          </div>
+        `;
+        if (idx < sections.length) {
+          const sec = sections[idx];
+          const secHot = disSections.has(sec.id);
+          const isSingle = sec.line_type === "single";
+          html += `
+            <div class="flex-1 min-w-[44px] flex flex-col items-center px-1">
+              <div class="w-full h-1.5 rounded-full ${secHot ? "bg-rose-500 animate-pulse" : isSingle ? "bg-amber-500/70" : "bg-emerald-500/60"}"></div>
+              <span class="text-[9px] mt-1 ${secHot ? "text-rose-300 font-semibold" : "text-slate-500"}">${isSingle ? "Single" : "Double"} • ${sec.distance_km}km</span>
+            </div>
+          `;
+        }
+      });
+      strip.innerHTML = html;
+    }
+
+    function renderKPIs() {
+      const k = appState.kpis;
+      const avgEl = document.getElementById("kpi-avg-delay");
+      avgEl.textContent = `${k.avg_delay_min}m`;
+      avgEl.className = `text-2xl font-bold mt-1 ${k.avg_delay_min > 10 ? "text-rose-400" : k.avg_delay_min > 3 ? "text-amber-400" : "text-emerald-400"}`;
+
+      const otEl = document.getElementById("kpi-ontime");
+      otEl.textContent = `${k.on_time_pct}%`;
+      otEl.className = `text-2xl font-bold mt-1 ${k.on_time_pct >= 80 ? "text-emerald-400" : k.on_time_pct >= 50 ? "text-amber-400" : "text-rose-400"}`;
+
+      const msEl = document.getElementById("kpi-missed");
+      msEl.textContent = k.missed_connections;
+      msEl.className = `text-2xl font-bold mt-1 ${k.missed_connections > 0 ? "text-rose-400" : "text-emerald-400"}`;
+
+      document.getElementById("kpi-conflicts").textContent = `${k.platform_conflicts} / ${k.track_conflicts}`;
+      document.getElementById("kpi-pax").textContent = k.total_affected_passengers.toLocaleString();
+    }
+
+    function renderDisruptionsAndConflicts() {
+      const el = document.getElementById("disruption-list");
+      const badge = document.getElementById("conflict-count-badge");
+      const totalIssues = appState.active_disruptions.length + appState.conflicts.length;
+      badge.textContent = `${totalIssues} issue${totalIssues === 1 ? "" : "s"}`;
+
+      const items = [];
+      for (const d of appState.active_disruptions) {
+        items.push(`
+          <div class="p-2.5 rounded-lg bg-rose-950/50 border border-rose-800/60 text-rose-200">
+            <div class="font-semibold">⚡ ${d.title}</div>
+            <div class="text-rose-300/80 text-[11px] mt-0.5">${d.description}</div>
+          </div>
+        `);
+      }
+      for (const c of appState.conflicts) {
+        items.push(`
+          <div class="p-2.5 rounded-lg bg-amber-950/40 border border-amber-800/60 text-amber-200">
+            <div class="font-semibold">⚠ ${c.conflict_type.replaceAll("_", " ").toUpperCase()} @ ${c.location}</div>
+            <div class="text-[11px]">Trains ${c.train_a} &amp; ${c.train_b} • ${c.time_window} (${c.overlap_minutes}m overlap)</div>
+          </div>
+        `);
+      }
+      el.innerHTML = items.length
+        ? items.join("")
+        : `<div class="text-emerald-400/90 py-3 text-center bg-emerald-950/20 rounded-lg border border-emerald-900/40">✓ Zero active disruptions or track/platform conflicts.</div>`;
+    }
+
+    function renderRecoveryOptions() {
+      const container = document.getElementById("recovery-options");
+      const badge = document.getElementById("applied-badge");
+      if (appState.applied_option_id) {
+        badge.textContent = `Applied: ${appState.applied_option_id}`;
+        badge.className = "pill bg-emerald-900/80 text-emerald-300 border border-emerald-700";
+      } else {
+        badge.textContent = appState.recovery_options.length ? "Choose a Plan Below" : "Baseline Active";
+        badge.className = "pill bg-slate-800 text-slate-300";
+      }
+
+      if (!appState.recovery_options.length) {
+        container.innerHTML = `<div class="text-xs text-slate-400 col-span-3 py-5 text-center bg-slate-900/40 rounded-xl border border-dashed border-slate-700">Corridor is running smoothly on baseline. Click a <strong>Quick Demo</strong> above or inject a disruption to compare 3 recovery plans.</div>`;
+        return;
+      }
+
+      // Pick best recommended option (fewest missed connections, then fewest remaining conflicts, then lowest avg delay)
+      const best = [...appState.recovery_options].sort((a, b) =>
+        (a.missed_connections - b.missed_connections) ||
+        (a.remaining_conflicts - b.remaining_conflicts) ||
+        (a.avg_delay_min - b.avg_delay_min)
+      )[0];
+
+      container.innerHTML = appState.recovery_options.map(opt => {
+        const isApplied = appState.applied_option_id === opt.id;
+        const isRecommended = best && best.id === opt.id;
+        return `
+          <div class="rounded-xl p-4 border transition ${isApplied ? "border-emerald-500 bg-emerald-950/25 shadow-lg shadow-emerald-950/30" : isRecommended ? "border-sky-500/70 bg-slate-900/80" : "border-slate-700/80 bg-slate-900/60"} flex flex-col justify-between">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="text-sm font-bold text-white">${opt.title}</h3>
+                ${isApplied ? '<span class="pill bg-emerald-500/20 text-emerald-300">ACTIVE</span>' : isRecommended ? '<span class="pill bg-sky-500/20 text-sky-300">★ RECOMMENDED</span>' : ''}
+              </div>
+              <p class="text-xs text-slate-400 mt-1">${opt.summary}</p>
+
+              <div class="grid grid-cols-3 gap-2 my-3 text-center bg-slate-950/75 rounded-lg p-2.5 border border-slate-800">
+                <div>
+                  <div class="text-[10px] text-slate-400">Avg Delay</div>
+                  <div class="text-sm font-bold text-sky-300">${opt.avg_delay_min}m</div>
+                </div>
+                <div>
+                  <div class="text-[10px] text-slate-400">On-Time</div>
+                  <div class="text-sm font-bold text-emerald-400">${opt.on_time_pct}%</div>
+                </div>
+                <div>
+                  <div class="text-[10px] text-slate-400">Missed Conn</div>
+                  <div class="text-sm font-bold ${opt.missed_connections > 0 ? "text-rose-400" : "text-emerald-400"}">${opt.missed_connections}</div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between text-[11px] text-slate-300 mb-2 px-1">
+                <span>Conflicts Resolved: <strong class="text-emerald-400">${opt.conflicts_resolved}</strong></span>
+                <span>Remaining: <strong class="${opt.remaining_conflicts > 0 ? "text-amber-400" : "text-emerald-400"}">${opt.remaining_conflicts}</strong></span>
+              </div>
+
+              <div class="text-[11px] text-amber-200/90 bg-amber-950/30 border border-amber-800/40 rounded-lg px-2.5 py-1.5 mb-2.5">
+                <strong>Trade-off:</strong> ${opt.trade_off_note}
+              </div>
+
+              <ul class="text-[11px] text-slate-300 space-y-1 mb-3 list-disc list-inside">
+                ${opt.actions_taken.map(a => `<li>${a}</li>`).join("")}
+              </ul>
+            </div>
+
+            <button onclick="applyPlan('${opt.id}', '${opt.title.replace(/'/g, "\\'")}')"
+              class="w-full py-2.5 rounded-lg text-xs font-semibold transition ${isApplied ? "bg-emerald-600 text-white" : "bg-sky-600 hover:bg-sky-500 text-white"}">
+              ${isApplied ? "✓ Plan Applied" : "Apply Recovery Plan"}
+            </button>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderChart() {
+      const svg = document.getElementById("timespace-svg");
+      if (!appState) return;
+      const showBaseline = document.getElementById("toggle-baseline").checked;
+
+      const W = 840, H = 370;
+      const padL = 74, padR = 26, padT = 24, padB = 36;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      const stations = appState.stations;
+      const stationY = {};
+      stations.forEach((s, idx) => {
+        stationY[s.code] = padT + (idx / (stations.length - 1)) * plotH;
+      });
+
+      const maxTime = 380;
+      const timeX = (m) => padL + (Math.max(0, Math.min(maxTime, m)) / maxTime) * plotW;
+
+      let html = "";
+
+      // Shaded disruption bands
+      appState.active_disruptions.forEach(d => {
+        const x1 = timeX(d.start_min);
+        const x2 = timeX(d.start_min + d.duration_min);
+        html += `<rect x="${x1}" y="${padT}" width="${Math.max(8, x2 - x1)}" height="${plotH}" fill="#f43f5e" opacity="0.06" />`;
+      });
+
+      // Horizontal station gridlines
+      stations.forEach(s => {
+        const y = stationY[s.code];
+        html += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#1e293b" stroke-width="1" />`;
+        html += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#cbd5e1" font-size="11" font-weight="600">${s.code}</text>`;
+      });
+
+      // Vertical time gridlines
+      for (let t = 0; t <= maxTime; t += 30) {
+        const x = timeX(t);
+        html += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${H - padB}" stroke="#1e293b" stroke-dasharray="2,3" stroke-width="1" />`;
+        if (t % 60 === 0) {
+          html += `<text x="${x}" y="${H - 12}" text-anchor="middle" fill="#64748b" font-size="10">${fmtTime(t)}</text>`;
+        }
+      }
+
+      // Baseline trajectories
+      if (showBaseline) {
+        appState.baseline_trains.forEach(t => {
+          if (!visibleCategories[t.category]) return;
+          const pts = [];
+          t.stops.forEach(s => {
+            pts.push(`${timeX(s.arrival_min)},${stationY[s.station_code]}`);
+            pts.push(`${timeX(s.departure_min)},${stationY[s.station_code]}`);
+          });
+          html += `<polyline points="${pts.join(" ")}" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="4,4" opacity="0.6" />`;
+        });
+      }
+
+      // Current/rescheduled trajectories
+      appState.current_trains.forEach(t => {
+        if (!visibleCategories[t.category]) return;
+        const color = CATEGORY_COLORS[t.category] || "#cbd5e1";
+        const isDimmed = hoveredTrainId && hoveredTrainId !== t.id;
+        const opacity = isDimmed ? 0.2 : 0.94;
+        const strokeW = hoveredTrainId === t.id ? 3.5 : 2.5;
+
+        const pts = [];
+        t.stops.forEach(s => {
+          pts.push(`${timeX(s.arrival_min)},${stationY[s.station_code]}`);
+          pts.push(`${timeX(s.departure_min)},${stationY[s.station_code]}`);
+        });
+        html += `<polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="${strokeW}" opacity="${opacity}" />`;
+
+        t.stops.forEach((s, idx) => {
+          const cx = timeX(s.arrival_min);
+          const cy = stationY[s.station_code];
+          const info = `${t.id} ${t.name} (${t.category})|${s.station_code} • PF-${s.platform}|Arr ${fmtTime(s.arrival_min)} → Dep ${fmtTime(s.departure_min)}|${s.status_note} (Click to inspect)`;
+          html += `<circle cx="${cx}" cy="${cy}" r="4.8" fill="${color}" stroke="#070d19" stroke-width="1.5" opacity="${opacity}" class="cursor-pointer"
+            onclick="selectTrainForPassenger('${t.id}')"
+            onmousemove="showTip(event, '${info.replace(/'/g, "\\'")}', '${t.id}')" onmouseleave="hideTip()" />`;
+          if (idx === 0) {
+            html += `<text x="${cx + 5}" y="${cy - 8}" fill="${color}" font-size="9.5" font-weight="700" opacity="${opacity}">${t.id}</text>`;
+          }
+        });
+      });
+
+      // Conflict markers
+      appState.conflicts.forEach(c => {
+        const locCode = c.location.split(" ")[0].split("-")[0];
+        const y = stationY[locCode];
+        const tObj = appState.current_trains.find(t => t.id === c.train_a);
+        const stop = tObj ? tObj.stops.find(s => s.station_code === locCode) : null;
+        if (y !== undefined && stop) {
+          const x = timeX(stop.departure_min);
+          html += `<circle cx="${x}" cy="${y}" r="10" fill="none" stroke="#f43f5e" stroke-width="2" />`;
+          html += `<text x="${x}" y="${y - 13}" text-anchor="middle" fill="#fda4af" font-size="10" font-weight="700">⚠</text>`;
+        }
+      });
+
+      svg.innerHTML = html;
+    }
+
+    function showTip(evt, raw, trainId) {
+      const tip = document.getElementById("tooltip");
+      const [title, loc, times, note] = raw.split("|");
+      tip.innerHTML = `<div class="font-bold text-sky-300">${title}</div><div class="text-white mt-0.5">${loc}</div><div class="text-slate-300">${times}</div><div class="text-amber-300 text-[11px] mt-1">${note}</div>`;
+      tip.style.left = `${Math.min(window.innerWidth - 280, evt.clientX + 14)}px`;
+      tip.style.top = `${evt.clientY + 14}px`;
+      tip.style.display = "block";
+    }
+    function hideTip() {
+      document.getElementById("tooltip").style.display = "none";
+    }
+
+    function populateTrainSelect() {
+      const sel = document.getElementById("passenger-train-select");
+      const prev = sel.value;
+      const paxTrains = appState.current_trains.filter(t => t.category !== "Freight");
+      sel.innerHTML = paxTrains.map(t => `<option value="${t.id}">${t.id} — ${t.name} (${t.category})</option>`).join("");
+      if (prev && paxTrains.some(t => t.id === prev)) sel.value = prev;
+    }
+
+    function renderCoachDiagram(train) {
+      document.getElementById("coach-count-label").textContent = `${train.coaches} Coaches • ${train.passenger_load.toLocaleString()} Pax`;
+      const diagram = document.getElementById("coach-diagram");
+      const coaches = [{ label: "ENG", cls: "bg-slate-700 text-slate-200 border-slate-500" }];
+      const count = Math.min(train.coaches, 12);
+      for (let i = 1; i <= count; i++) {
+        if (train.category === "Passenger") {
+          coaches.push({ label: `D${i}`, cls: "bg-emerald-900/70 text-emerald-200 border-emerald-600/60" });
+        } else if (i <= 2) {
+          coaches.push({ label: `GEN`, cls: "bg-slate-800 text-slate-300 border-slate-600" });
+        } else if (i <= 6) {
+          coaches.push({ label: `B${i-2}`, cls: "bg-sky-900/70 text-sky-200 border-sky-500/60" });
+        } else if (i === 7) {
+          coaches.push({ label: `A1`, cls: "bg-amber-900/70 text-amber-200 border-amber-500/60" });
+        } else {
+          coaches.push({ label: `S${i-7}`, cls: "bg-indigo-900/70 text-indigo-200 border-indigo-500/60" });
+        }
+      }
+      diagram.innerHTML = coaches.map(c => `
+        <div class="px-2 py-1 rounded border text-[10px] font-bold whitespace-nowrap ${c.cls}">
+          ${c.label}
+        </div>
+      `).join("");
+    }
+
+    function renderPassengerPanel() {
+      const trainId = document.getElementById("passenger-train-select").value;
+      const exp = appState.explanations[trainId];
+      const train = appState.current_trains.find(t => t.id === trainId);
+      if (!exp || !train) return;
+
+      renderCoachDiagram(train);
+
+      const badgeColor = exp.status_badge === "ON TIME"
+        ? "bg-emerald-500/20 text-emerald-300"
+        : exp.status_badge === "PLATFORM CHANGED"
+          ? "bg-amber-500/20 text-amber-300"
+          : "bg-rose-500/20 text-rose-300";
+
+      document.getElementById("nl-explainer").innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-sky-300">💬 Why did my train change?</span>
+          <span class="pill ${badgeColor}">${exp.status_badge} (+${exp.total_delay_min}m)</span>
+        </div>
+        <p class="text-xs text-slate-200 leading-relaxed">${exp.why_changed}</p>
+        <div class="text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-800/50 rounded-lg px-3 py-2">
+          <strong>Recommended Action:</strong> ${exp.passenger_action}
+        </div>
+      `;
+
+      const tbody = document.getElementById("platform-table-body");
+      tbody.innerHTML = exp.platform_predictions.map((p, idx) => {
+        const stop = train.stops[idx];
+        const barColor = p.confidence_pct >= 85 ? "bg-emerald-400" : p.confidence_pct >= 70 ? "bg-amber-400" : "bg-rose-400";
+        const pfChanged = p.predicted_platform !== p.scheduled_platform;
+        return `
+          <tr class="hover:bg-slate-900/50">
+            <td class="py-2.5 pr-2 font-semibold text-white">${p.station_code}</td>
+            <td class="py-2.5 pr-2 text-slate-300">${fmtTime(stop.arrival_min)} / ${fmtTime(stop.departure_min)}</td>
+            <td class="py-2.5 pr-2">
+              <span class="font-bold ${pfChanged ? "text-amber-300" : "text-sky-300"}">PF-${p.predicted_platform}</span>
+              ${pfChanged ? `<span class="text-[10px] text-slate-500 line-through ml-1">PF-${p.scheduled_platform}</span>` : ""}
+            </td>
+            <td class="py-2.5 pr-2 w-28" title="${p.rationale}">
+              <div class="flex items-center gap-1.5">
+                <div class="w-16 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div class="h-full ${barColor}" style="width:${p.confidence_pct}%"></div>
+                </div>
+                <span class="text-[11px] font-semibold">${p.confidence_pct}%</span>
+              </div>
+            </td>
+            <td class="py-2.5 text-slate-400 text-[11px]">${p.coach_guidance}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderConnectionAlerts() {
+      const container = document.getElementById("connection-alerts");
+      container.innerHTML = appState.connection_alerts.map(a => {
+        const style = a.risk_level === "SAFE"
+          ? "border-emerald-800/60 bg-emerald-950/30 text-emerald-200"
+          : a.risk_level === "TIGHT"
+            ? "border-amber-700/60 bg-amber-950/30 text-amber-200"
+            : "border-rose-700/70 bg-rose-950/40 text-rose-200";
+        const pill = a.risk_level === "SAFE"
+          ? "bg-emerald-500/20 text-emerald-300"
+          : a.risk_level === "TIGHT"
+            ? "bg-amber-500/20 text-amber-300"
+            : "bg-rose-500/20 text-rose-300";
+        return `
+          <div class="p-3.5 rounded-xl border ${style} text-xs space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold">${a.feeder_train_id} → ${a.connecting_train_id} @ ${a.station_code}</span>
+              <span class="pill ${pill}">${a.risk_level}</span>
+            </div>
+            <div class="text-[11px] opacity-85">${a.transferring_passengers} transferring pax • ${a.available_transfer_min}m margin (min ${a.required_transfer_min}m)</div>
+            <div class="pt-0.5 leading-relaxed">${a.message}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    init();
+  </script>
+</body>
+</html>

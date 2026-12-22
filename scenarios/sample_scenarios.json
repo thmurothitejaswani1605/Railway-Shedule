@@ -1,0 +1,56 @@
+[
+  {
+    "id": "SCEN-MONSOON",
+    "name": "Bhor Ghat Monsoon Red Alert",
+    "summary": "Heavy rain (>95mm/hr) in Karjat–Lonavala ghat section slows trains by 40% and triggers single-line queuing.",
+    "disruptions": [
+      {
+        "type": "heavy_rain",
+        "section_id": "KJT-LNL",
+        "severity_minutes": 40
+      }
+    ]
+  },
+  {
+    "id": "SCEN-SIGNAL",
+    "name": "45-Min Signal Fault Cascade",
+    "summary": "Axle-counter & interlocking failure on KJT-LNL creates cascading delays and Pune platform conflicts.",
+    "disruptions": [
+      {
+        "type": "signal_fault",
+        "section_id": "KJT-LNL",
+        "severity_minutes": 45
+      }
+    ]
+  },
+  {
+    "id": "SCEN-FESTIVAL-LOCO",
+    "name": "Ganpati Festival Surge + Loco Breakdown",
+    "summary": "Freight 59001 loco failure on KJT-LNL combined with +35% festival passenger surge at Pune Jn.",
+    "disruptions": [
+      {
+        "type": "loco_breakdown",
+        "train_id": "59001",
+        "section_id": "KJT-LNL",
+        "severity_minutes": 40
+      },
+      {
+        "type": "festival_surge",
+        "station_code": "PUNE",
+        "severity_minutes": 40
+      }
+    ]
+  },
+  {
+    "id": "SCEN-MAINT",
+    "name": "Unplanned Track Maintenance Block",
+    "summary": "Emergency rail-weld repair on LNL-PUNE forces single-line working and threatens junction connections.",
+    "disruptions": [
+      {
+        "type": "track_maintenance",
+        "section_id": "LNL-PUNE",
+        "severity_minutes": 45
+      }
+    ]
+  }
+]

@@ -1,0 +1,291 @@
+from __future__ import annotations
+
+from typing import List
+from .models import (
+    ConnectionPair,
+    LineType,
+    ScheduleStop,
+    Station,
+    TrackSection,
+    Train,
+    TrainCategory,
+)
+
+
+def get_stations() -> List[Station]:
+    return [
+        Station(
+            code="CSMT",
+            name="Mumbai CSMT",
+            km_marker=0.0,
+            platforms=7,
+            has_loop_line=True,
+            historical_delay_factor=1.1,
+            is_junction=True,
+        ),
+        Station(
+            code="KYN",
+            name="Kalyan Jn",
+            km_marker=53.0,
+            platforms=5,
+            has_loop_line=True,
+            historical_delay_factor=1.25,
+            is_junction=True,
+        ),
+        Station(
+            code="KJT",
+            name="Karjat",
+            km_marker=100.0,
+            platforms=3,
+            has_loop_line=True,
+            historical_delay_factor=1.15,
+            is_junction=False,
+        ),
+        Station(
+            code="LNL",
+            name="Lonavala",
+            km_marker=128.0,
+            platforms=3,
+            has_loop_line=True,
+            historical_delay_factor=1.2,
+            is_junction=False,
+        ),
+        Station(
+            code="PUNE",
+            name="Pune Jn",
+            km_marker=192.0,
+            platforms=6,
+            has_loop_line=True,
+            historical_delay_factor=1.3,
+            is_junction=True,
+        ),
+        Station(
+            code="DD",
+            name="Daund Jn",
+            km_marker=268.0,
+            platforms=4,
+            has_loop_line=True,
+            historical_delay_factor=1.1,
+            is_junction=True,
+        ),
+    ]
+
+
+def get_track_sections() -> List[TrackSection]:
+    return [
+        TrackSection(
+            id="CSMT-KYN",
+            from_station="CSMT",
+            to_station="KYN",
+            distance_km=53.0,
+            line_type=LineType.DOUBLE,
+            max_speed_kmph=105,
+            min_headway_min=6,
+            monsoon_sensitive=True,
+        ),
+        TrackSection(
+            id="KYN-KJT",
+            from_station="KYN",
+            to_station="KJT",
+            distance_km=47.0,
+            line_type=LineType.DOUBLE,
+            max_speed_kmph=100,
+            min_headway_min=6,
+            monsoon_sensitive=False,
+        ),
+        TrackSection(
+            id="KJT-LNL",
+            from_station="KJT",
+            to_station="LNL",
+            distance_km=28.0,
+            line_type=LineType.DOUBLE,  # Steep Bhor Ghat monsoon-sensitive section
+            max_speed_kmph=60,
+            min_headway_min=8,
+            monsoon_sensitive=True,
+        ),
+        TrackSection(
+            id="LNL-PUNE",
+            from_station="LNL",
+            to_station="PUNE",
+            distance_km=64.0,
+            line_type=LineType.DOUBLE,
+            max_speed_kmph=110,
+            min_headway_min=6,
+            monsoon_sensitive=False,
+        ),
+        TrackSection(
+            id="PUNE-DD",
+            from_station="PUNE",
+            to_station="DD",
+            distance_km=76.0,
+            line_type=LineType.SINGLE,
+            max_speed_kmph=95,
+            min_headway_min=8,
+            monsoon_sensitive=False,
+        ),
+    ]
+
+
+def get_baseline_trains() -> List[Train]:
+    # Time is in minutes from 06:00 AM (0 = 06:00, 60 = 07:00, 120 = 08:00, etc.)
+    return [
+        Train(
+            id="12123",
+            name="Deccan Queen Express",
+            category=TrainCategory.EXPRESS,
+            priority=1,
+            passenger_load=1420,
+            coaches=17,
+            incoming_rake_id="12124",
+            incoming_rake_delay_min=0,
+            stops=[
+                ScheduleStop(station_code="CSMT", arrival_min=0, departure_min=5, platform=1, min_dwell_min=5, buffer_min=4),
+                ScheduleStop(station_code="KYN", arrival_min=36, departure_min=39, platform=2, min_dwell_min=2, buffer_min=3),
+                ScheduleStop(station_code="KJT", arrival_min=68, departure_min=71, platform=1, min_dwell_min=2, buffer_min=3),
+                ScheduleStop(station_code="LNL", arrival_min=100, departure_min=103, platform=1, min_dwell_min=2, buffer_min=3),
+                ScheduleStop(station_code="PUNE", arrival_min=140, departure_min=148, platform=1, min_dwell_min=5, buffer_min=5),
+            ],
+        ),
+        Train(
+            id="11007",
+            name="Deccan Express",
+            category=TrainCategory.EXPRESS,
+            priority=1,
+            passenger_load=1310,
+            coaches=18,
+            incoming_rake_id="11008",
+            incoming_rake_delay_min=4,
+            stops=[
+                ScheduleStop(station_code="CSMT", arrival_min=18, departure_min=23, platform=2, min_dwell_min=5, buffer_min=3),
+                ScheduleStop(station_code="KYN", arrival_min=55, departure_min=58, platform=1, min_dwell_min=2, buffer_min=3),
+                ScheduleStop(station_code="KJT", arrival_min=88, departure_min=91, platform=2, min_dwell_min=2, buffer_min=3),
+                ScheduleStop(station_code="LNL", arrival_min=121, departure_min=124, platform=2, min_dwell_min=2, buffer_min=3),
+                ScheduleStop(station_code="PUNE", arrival_min=161, departure_min=168, platform=2, min_dwell_min=4, buffer_min=4),
+            ],
+        ),
+        Train(
+            id="12127",
+            name="Mumbai-Pune Intercity",
+            category=TrainCategory.EXPRESS,
+            priority=1,
+            passenger_load=1250,
+            coaches=16,
+            incoming_rake_id="12128",
+            incoming_rake_delay_min=0,
+            stops=[
+                ScheduleStop(station_code="CSMT", arrival_min=40, departure_min=45, platform=3, min_dwell_min=4, buffer_min=3),
+                ScheduleStop(station_code="KYN", arrival_min=76, departure_min=79, platform=3, min_dwell_min=2, buffer_min=3),
+                ScheduleStop(station_code="KJT", arrival_min=109, departure_min=112, platform=1, min_dwell_min=2, buffer_min=3),
+                ScheduleStop(station_code="LNL", arrival_min=141, departure_min=144, platform=1, min_dwell_min=2, buffer_min=3),
+                ScheduleStop(station_code="PUNE", arrival_min=181, departure_min=188, platform=3, min_dwell_min=4, buffer_min=4),
+            ],
+        ),
+        Train(
+            id="11029",
+            name="Koyna Mail",
+            category=TrainCategory.MAIL,
+            priority=2,
+            passenger_load=1180,
+            coaches=20,
+            incoming_rake_id="11030",
+            incoming_rake_delay_min=6,
+            stops=[
+                ScheduleStop(station_code="CSMT", arrival_min=62, departure_min=67, platform=4, min_dwell_min=4, buffer_min=3),
+                ScheduleStop(station_code="KYN", arrival_min=101, departure_min=105, platform=4, min_dwell_min=3, buffer_min=3),
+                ScheduleStop(station_code="KJT", arrival_min=136, departure_min=139, platform=2, min_dwell_min=2, buffer_min=3),
+                ScheduleStop(station_code="LNL", arrival_min=170, departure_min=173, platform=2, min_dwell_min=2, buffer_min=3),
+                ScheduleStop(station_code="PUNE", arrival_min=212, departure_min=220, platform=4, min_dwell_min=5, buffer_min=5),
+            ],
+        ),
+        Train(
+            id="17031",
+            name="Hyderabad Express",
+            category=TrainCategory.MAIL,
+            priority=2,
+            passenger_load=1390,
+            coaches=22,
+            incoming_rake_id="17032",
+            incoming_rake_delay_min=3,
+            stops=[
+                ScheduleStop(station_code="PUNE", arrival_min=226, departure_min=234, platform=5, min_dwell_min=5, buffer_min=5),
+                ScheduleStop(station_code="DD", arrival_min=284, departure_min=292, platform=2, min_dwell_min=5, buffer_min=4),
+            ],
+        ),
+        Train(
+            id="51317",
+            name="Pune-Daund Passenger",
+            category=TrainCategory.PASSENGER,
+            priority=3,
+            passenger_load=860,
+            coaches=12,
+            incoming_rake_id="51318",
+            incoming_rake_delay_min=0,
+            stops=[
+                ScheduleStop(station_code="PUNE", arrival_min=176, departure_min=182, platform=6, min_dwell_min=4, buffer_min=4),
+                ScheduleStop(station_code="DD", arrival_min=226, departure_min=232, platform=3, min_dwell_min=4, buffer_min=4),
+            ],
+        ),
+        Train(
+            id="59001",
+            name="CONCOR Container Freight",
+            category=TrainCategory.FREIGHT,
+            priority=4,
+            passenger_load=0,
+            coaches=45,
+            incoming_rake_id=None,
+            incoming_rake_delay_min=0,
+            stops=[
+                ScheduleStop(station_code="KYN", arrival_min=15, departure_min=20, platform=5, min_dwell_min=3, buffer_min=5),
+                ScheduleStop(station_code="KJT", arrival_min=52, departure_min=55, platform=3, min_dwell_min=2, buffer_min=5),
+                ScheduleStop(station_code="LNL", arrival_min=80, departure_min=84, platform=3, min_dwell_min=2, buffer_min=5),
+                ScheduleStop(station_code="PUNE", arrival_min=106, departure_min=110, platform=6, min_dwell_min=3, buffer_min=5),
+                ScheduleStop(station_code="DD", arrival_min=165, departure_min=172, platform=4, min_dwell_min=3, buffer_min=5),
+            ],
+        ),
+        Train(
+            id="59002",
+            name="Koradi Coal Freight",
+            category=TrainCategory.FREIGHT,
+            priority=4,
+            passenger_load=0,
+            coaches=58,
+            incoming_rake_id=None,
+            incoming_rake_delay_min=0,
+            stops=[
+                ScheduleStop(station_code="KYN", arrival_min=122, departure_min=128, platform=5, min_dwell_min=3, buffer_min=5),
+                ScheduleStop(station_code="KJT", arrival_min=162, departure_min=166, platform=3, min_dwell_min=2, buffer_min=5),
+                ScheduleStop(station_code="LNL", arrival_min=198, departure_min=202, platform=3, min_dwell_min=2, buffer_min=5),
+                ScheduleStop(station_code="PUNE", arrival_min=290, departure_min=296, platform=6, min_dwell_min=3, buffer_min=5),
+                ScheduleStop(station_code="DD", arrival_min=350, departure_min=356, platform=4, min_dwell_min=3, buffer_min=5),
+            ],
+        ),
+    ]
+
+
+def get_connection_pairs() -> List[ConnectionPair]:
+    return [
+        ConnectionPair(
+            id="CONN-1",
+            feeder_train_id="11007",
+            connecting_train_id="51317",
+            station_code="PUNE",
+            transferring_passengers=145,
+            min_transfer_min=10,
+        ),
+        ConnectionPair(
+            id="CONN-2",
+            feeder_train_id="11029",
+            connecting_train_id="17031",
+            station_code="PUNE",
+            transferring_passengers=210,
+            min_transfer_min=10,
+        ),
+        ConnectionPair(
+            id="CONN-3",
+            feeder_train_id="12123",
+            connecting_train_id="51317",
+            station_code="PUNE",
+            transferring_passengers=95,
+            min_transfer_min=10,
+        ),
+    ]
